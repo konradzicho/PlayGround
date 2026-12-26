@@ -47,7 +47,7 @@ const templates=[
 {name:'Mordram',base:10,type:'siege',icon:'♨'},{name:'Ashen Mage',base:6,type:'ranged',icon:'✦'}];
 let state,selected=null;
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}}
-function newGame(){state={round:1,pLife:2,eLife:2,pPassed:false,ePassed:false,weather:{melee:false,ranged:false,siege:false},lanes:{p:{melee:[],ranged:[],siege:[]},e:{melee:[],ranged:[],siege:[]}},turn:'p',pDeck:[],eDeck:[],hand:[],eh:[]};let n=0;for(let i=0;i<25;i++){let t={...templates[i%templates.length],uid:++n};state.pDeck.push({...t});t={...templates[(i+3)%templates.length],uid:++n};state.eDeck.push({...t})}shuffle(state.pDeck);shuffle(state.eDeck);state.hand=state.pDeck.splice(0,10);state.eh=state.eDeck.splice(0,10);selected=null;render()}
+function newGame(){state={round:1,pLife:2,eLife:2,pPassed:false,ePassed:false,resolving:false,weather:{melee:false,ranged:false,siege:false},lanes:{p:{melee:[],ranged:[],siege:[]},e:{melee:[],ranged:[],siege:[]}},turn:'p',pDeck:[],eDeck:[],hand:[],eh:[]};let n=0;for(let i=0;i<25;i++){let t={...templates[i%templates.length],uid:++n};state.pDeck.push({...t});t={...templates[(i+3)%templates.length],uid:++n};state.eDeck.push({...t})}shuffle(state.pDeck);shuffle(state.eDeck);state.hand=state.pDeck.splice(0,10);state.eh=state.eDeck.splice(0,10);selected=null;render()}
 function laneScore(side,type){return state.lanes[side][type].reduce((n,c)=>n+(state.weather[type]?1:c.base+(c.boost||0)),0)}
 function total(side){return ['melee','ranged','siege'].reduce((n,t)=>n+laneScore(side,t),0)}
 function card(c,board=false){const val=board&&state.weather[c.type]?1:c.base+(c.boost||0);return `<div class="card ${board?'board-card':''}" data-id="${c.uid}"><div class="power">${val}</div><div class="card-art">${c.icon}</div><div class="card-name">${c.name}</div></div>`}
@@ -55,10 +55,32 @@ function lane(side,type){return `<div class="lane-row" data-side="${side}" data-
 function render(){document.getElementById('roundTitle').textContent=['','ROUND I','ROUND II','ROUND III'][state.round];document.getElementById('statusText').textContent=state.pPassed?'You passed':state.turn==='p'?'Your turn':'Enemy turn';document.getElementById('deckCount').textContent=state.pDeck.length;document.getElementById('turnBadge').textContent=state.turn==='p'?'Your turn':'Enemy turn';document.getElementById('pPassed').classList.toggle('show',state.pPassed);document.getElementById('ePassed').classList.toggle('show',state.ePassed);document.getElementById('pLife').innerHTML=[0,1,2].map(i=>`<i class="gem ${i<state.pLife?'on':''}"></i>`).join('');document.getElementById('eLife').innerHTML=[0,1,2].map(i=>`<i class="gem ${i<state.eLife?'on':''}"></i>`).join('');let h='<div class="board-side">'+lane('e','siege')+lane('e','ranged')+lane('e','melee')+'</div>';h+='<div class="middle"><div class="weather"><div class="weather-token '+(state.weather.siege?'active':'')+'">⚡</div><div class="weather-token '+(state.weather.ranged?'active':'')+'">☁</div><div class="weather-token '+(state.weather.melee?'active':'')+'">❄</div></div><div class="roundmark"><strong>'+total('e')+'</strong><span>ENEMY</span></div><div class="roundmark"><strong>'+total('p')+'</strong><span>YOU</span></div></div>';h+='<div class="board-side">'+lane('p','melee')+lane('p','ranged')+lane('p','siege')+'</div>';document.getElementById('board').innerHTML=h;document.getElementById('hand').innerHTML=state.hand.map(c=>card(c)).join('');document.querySelectorAll('#hand .card').forEach(el=>el.onclick=()=>{if(state.turn==='p'&&!state.pPassed){selected=Number(el.dataset.id);document.querySelectorAll('#hand .card').forEach(x=>x.classList.toggle('selected',x===el));toast('Choose a matching lane')}});document.getElementById('passBtn').disabled=state.turn!=='p'||state.pPassed}
 function toast(t){let el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(el._timer);el._timer=setTimeout(()=>el.classList.remove('show'),1400)}
 document.getElementById('board').addEventListener('click',e=>{const row=e.target.closest('.lane-row');if(!row||state.turn!=='p'||selected==null||state.pPassed)return;const c=state.hand.find(x=>x.uid===selected);if(!c)return;if(row.dataset.side==='e'||row.dataset.type!==c.type){toast('Choose the matching lane');return}state.hand=state.hand.filter(x=>x.uid!==c.uid);state.lanes.p[c.type].push({...c});selected=null;render();toast(c.name+' deployed');setTimeout(aiTurn,650)});
-document.getElementById('passBtn').onclick=()=>{if(state.turn!=='p'||state.pPassed)return;state.pPassed=true;toast('You have passed');state.turn='e';render();setTimeout(aiTurn,500)};
-function aiTurn(){if(state.ePassed)return;if(state.turn==='e'||state.pPassed){if(state.eh.length===0){state.ePassed=true;render();setTimeout(endRoundIfPassed,300);return}if(state.round>1&&total('e')>total('p')+8){state.ePassed=true;render();toast('Enemy has passed');setTimeout(endRoundIfPassed,300);return}}if(state.eh.length){let c=[...state.eh].sort((a,b)=>b.base-a.base)[0];state.eh=state.eh.filter(x=>x.uid!==c.uid);state.lanes.e[c.type].push({...c});if(Math.random()<.2){let ks=['melee','ranged','siege'];state.weather[ks[Math.floor(Math.random()*3)]]=true}toast('Enemy plays '+c.name)}state.turn='p';render();endRoundIfPassed()}
-function endRoundIfPassed(){if(state.pPassed&&state.ePassed){setTimeout(endRound,650)}}
-function endRound(){let p=total('p'),e=total('e');if(p>e)eLife();else if(e>p)pLife();else{pLife();eLife()}toast(p>e?'You win the round':'Enemy wins the round');if(state.pLife<=0||state.eLife<=0||state.round>=3){showEnd(state.pLife>state.eLife||(state.pLife===state.eLife&&p>e));return}state.round++;state.pPassed=false;state.ePassed=false;state.turn='p';state.weather={melee:false,ranged:false,siege:false};state.lanes={p:{melee:[],ranged:[],siege:[]},e:{melee:[],ranged:[],siege:[]}};render()}
+document.getElementById('passBtn').onclick=()=>{if(state.turn!=='p'||state.pPassed||state.resolving)return;state.pPassed=true;toast('You have passed');state.turn='e';render();endRoundIfPassed();setTimeout(aiTurn,500)};
+function aiTurn(){
+ if(state.ePassed||state.resolving)return;
+ const playerHasPassed=state.pPassed;
+ const enemyCanClose=total('e')>=total('p')&&total('e')>0;
+ if(state.eh.length===0||(playerHasPassed&&enemyCanClose)||(state.round>1&&!playerHasPassed&&total('e')>total('p')+8)){
+  state.ePassed=true;state.turn='p';render();toast('Enemy has passed');endRoundIfPassed();return;
+ }
+ if(state.eh.length){let c=[...state.eh].sort((a,b)=>b.base-a.base)[0];state.eh=state.eh.filter(x=>x.uid!==c.uid);state.lanes.e[c.type].push({...c});if(Math.random()<.2){let ks=['melee','ranged','siege'];state.weather[ks[Math.floor(Math.random()*3)]]=true}toast('Enemy plays '+c.name)}
+ state.turn='p';render();
+ checkHandExhaustion();
+ // Once you pass, the enemy keeps playing until it can win the round or runs out of cards.
+ if(state.pPassed&&!state.ePassed&&!state.resolving)setTimeout(aiTurn,550);
+}
+function checkHandExhaustion(){
+ if(state.resolving)return;
+ if(state.hand.length===0)state.pPassed=true;
+ if(state.eh.length===0)state.ePassed=true;
+ if(state.pPassed||state.ePassed)render();
+ endRoundIfPassed();
+}
+function endRoundIfPassed(){
+ if(state.resolving)return;
+ if(state.pPassed&&state.ePassed){state.resolving=true;setTimeout(endRound,650)}
+}
+function endRound(){let p=total('p'),e=total('e');if(p>e)eLife();else if(e>p)pLife();else{pLife();eLife()}toast(p>e?'You win the round':e>p?'Enemy wins the round':'Round drawn');if(state.pLife<=0||state.eLife<=0||state.round>=3){showEnd(state.pLife>state.eLife||(state.pLife===state.eLife&&p>e));return}state.round++;state.pPassed=false;state.ePassed=false;state.resolving=false;state.turn='p';state.weather={melee:false,ranged:false,siege:false};state.lanes={p:{melee:[],ranged:[],siege:[]},e:{melee:[],ranged:[],siege:[]}};render()}
 function pLife(){state.pLife--}function eLife(){state.eLife--}
 function showEnd(won){document.getElementById('modalTitle').textContent=won?'Victory':'Defeat';document.getElementById('modalText').textContent=won?'The realm kneels before the Vanguard.':'The Crow holds the field. The war is lost.';document.getElementById('modal').classList.add('show')}
 document.getElementById('restartBtn').onclick=()=>{document.getElementById('modal').classList.remove('show');newGame()};
